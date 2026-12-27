@@ -25,7 +25,7 @@ Este documento formaliza a validação técnica da Camada Ouro (Gold Layer) do D
 
 Para garantir a performance e a aderência às regras de negócio do Governo, foram aplicadas as seguintes diretrizes no código SQL:
 - **Modelagem OBT (One Big Table):** Desnormalização intencional das tabelas para evitar JOINs complexos durante a leitura pelo painel de BI.
-- **Tradução Semântica (CASE WHEN):** Agrupamento de dezenas de status de matrícula inconsistentes da ENAP em apenas 4 categorias oficiais de negócio ('Concluído', 'Em andamento', 'Evadido', 'Não Informado').
+- **Tradução Semântica (CASE WHEN):** Agrupamento de dezenas de status de matrícula inconsistentes da ENAP em apenas 5 categorias oficiais de negócio ('Concluído', 'Não Aprovado', 'Evadido', 'Em Andamento', 'Não Informado').
 - **Tratamento de Nulos (COALESCE):** Proteção de campos visuais do painel, garantindo que dimensões vazias sejam lidas como 'Não Informado'.
 - **FinOps (Otimização de Custos):** Todas as tabelas Ouro foram materializadas fisicamente como `table` no BigQuery, reduzindo drasticamente o custo de I/O (leitura de dados) a cada filtro aplicado pelos usuários no dashboard.
 

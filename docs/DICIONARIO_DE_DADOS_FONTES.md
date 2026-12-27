@@ -199,7 +199,7 @@ As tabelas da Camada Ouro representam a entrega de valor para o usuário final (
 | Coluna Ouro | Regra de Transformação Aplicada |
 |:------------|:--------------------------------|
 | `tematica_curso` | Tratamento de valores vazios da origem via função `COALESCE`, imputando o valor padrão **'Não Informado'**. |
-| `situacao_matricula` | Padronização semântica via `CASE WHEN` para agrupar as diversas nomenclaturas da fonte em categorias oficiais: **'Concluído'**, **'Em andamento'**, **'Evadido'**, **'Não Informado'**. |
+| `situacao_matricula` | Padronização semântica via `CASE WHEN` para agrupar as diversas nomenclaturas da fonte em categorias oficiais: **'Concluído'**, **'Não Aprovado'**, **'Evadido'** (`Desistente`, `Trancada`), **'Em Andamento'** (`Não Concluído`) e **'Não Informado'**. |
 
 **Regras de Qualidade e Contrato de Dados (dbt tests)**
 
