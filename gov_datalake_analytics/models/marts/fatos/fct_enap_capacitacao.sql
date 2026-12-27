@@ -23,7 +23,8 @@ final as(
         case
             when sit_matricula = 'Concluida' then 'Concluído'
             when sit_matricula = 'Reprovado' then 'Não Aprovado'
-            when sit_matricula in ('Desistente', 'Trancada', 'Não Concluído') then 'Evadido'
+            when sit_matricula = 'Não Concluído' then 'Em Andamento'
+            when sit_matricula in ('Desistente', 'Trancada') then 'Evadido'
             else 'Não Informado'
         end as situacao_matricula,
         dt_matricula,
