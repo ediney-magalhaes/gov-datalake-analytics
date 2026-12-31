@@ -1,0 +1,30 @@
+version: 2
+
+models:
+  - name: dim_turma_enap
+    description: "Dimensão das turmas dos cursos realizados na plataforma ENAP"
+    columns:
+      - name: cod_turma
+        tests:
+          - not_null
+          - unique
+      - name: cod_curso
+        tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_curso_enap')
+                field: cod_curso
+      - name: nome_turma
+        tests:
+          - not_null
+      - name: dt_inicio_inscricao
+        tests:
+          - not_null
+      - name: dt_fim_inscricao
+        tests:
+          - not_null
+    tests:
+      - dbt_utils.expression_is_true:
+          arguments:
+            expression: 'dt_fim_inscricao >= dt_inicio_inscricao'
