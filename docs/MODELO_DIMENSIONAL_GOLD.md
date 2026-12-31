@@ -17,7 +17,7 @@ Este documento registra as decisões de modelagem dimensional (Kimball) para a C
 
 Este documento é o insumo direto para:
 - A construção dos `models/marts/*.sql` na Fase 4
-- A reescrita do Termo de Homologação da Camada Prata (atualmente desatualizado em relação aos achados reais das Sprints 3.4/3.5)
+- A reescrita do Termo de Homologação da Camada Prata (concluída, ver `docs/TERMO_HOMOLOGACAO_PRATA.md`)
 - A sessão de Documentação Reversa do Produto 1 (Edital 01)
 
 > **Nota:** as tabelas de staging (Prata) que alimentam os fatos abaixo foram testadas na Sprint 3.4, com achados relevantes registrados em `docs/adrs/0017-nao-aplicacao-teste-unicidade-stg_siape__ativos.md` e no `ROADMAP_ARQUITETURAL.md` (seção Sprint 3.5). Este documento pressupõe esses achados como contexto.
@@ -93,7 +93,7 @@ Verificado empiricamente (17/08/2026), população completa: **0 grupos duplicad
 
 **Implicação analítica — `sk_vinculo` não é identificador estável de pessoa ao longo do tempo:** como `situacao_vinculo` e `cod_uorg_exercicio` compõem a chave, uma mudança em qualquer um desses atributos (ex.: servidor que passa de "ATIVO PERMANENTE" para "CEDIDO", ou muda de UORG de exercício) gera uma **nova** `sk_vinculo` para a mesma pessoa/cargo. Isso é o comportamento correto para os Estudos de mobilidade (Estudo 3, Trilha B/C a mudança em si é o evento de interesse), mas significa que análises de trajetória/coorte (Estudo 1, Trilha B) não podem usar `sk_vinculo` como chave de rastreamento de indivíduo ao longo do tempo apenas `id_servidor_portal` cumpre esse papel (exceto no subconjunto sob sentinela `-11`, onde nem `id_servidor_portal` identifica indivíduo).
 
-**Construção física (Sprint 4.3, 17/08/2026):** `fct_vinculo_ativos` materializado com 96.563.830 linhas, validado como equivalente a 100% de `SELECT COUNT(*) FROM stg_siape__ativos WHERE id_servidor_portal != '-11'`, confirmando que a geração de `sk_vinculo` não duplicou nem perdeu linhas da origem. Coluna derivada `ano_mes` (`CONCAT(year, '-', LPAD(month, 2, '0'))`) adicionada ao fato especificamente para permitir teste `relationships` composto contra `dim_tempo.ano_mes` — testes `relationships` isolados sobre `year` e `month` separadamente foram descartados por não validarem a combinação real (mesmo problema estrutural que motivou a chave composta do próprio `sk_vinculo`). 11/11 testes dbt aprovados.
+**Construção física (Sprint 4.3, 21/08/2026):** `fct_vinculo_ativos` materializado com 96.563.830 linhas, validado como equivalente a 100% de `SELECT COUNT(*) FROM stg_siape__ativos WHERE id_servidor_portal != '-11'`, confirmando que a geração de `sk_vinculo` não duplicou nem perdeu linhas da origem. Coluna derivada `ano_mes` (`CONCAT(year, '-', LPAD(month, 2, '0'))`) adicionada ao fato especificamente para permitir teste `relationships` composto contra `dim_tempo.ano_mes` — testes `relationships` isolados sobre `year` e `month` separadamente foram descartados por não validarem a combinação real (mesmo problema estrutural que motivou a chave composta do próprio `sk_vinculo`). 11/11 testes dbt aprovados.
 
 `sk_vinculo` passa a ser a chave primária técnica do fato. O teste de unicidade (`unique`/`not_null`) deve ser aplicado sobre `sk_vinculo`, não sobre `id_servidor_portal` isoladamente. Qualquer resíduo de duplicidade restante após a chave surrogate deve ser investigado como caso novo, não presumido resolvido.
 
@@ -110,9 +110,9 @@ Verificado empiricamente (17/08/2026), população completa: **0 grupos duplicad
 
 Consequência: milhões de servidores diferentes compartilham a mesma chave falsa. Isso não quebra `sk_vinculo` (que usa outras colunas além de `id_servidor_portal`), mas invalida `id_servidor_portal` como identificador único de pessoa para todo esse subconjunto. Qualquer análise que dependa de contar/rastrear indivíduos (ex: Estudo 1 — trajetórias, Estudo 8 — liderança) precisa tratar `id_servidor_portal = '-11'` como "não identificável", nunca como uma única pessoa reaparecendo.
 
-**Pendências de verificação (não bloqueantes para esta sprint):**
-- Confirmar se o mesmo padrão de sigilo (`-11` ou equivalente) existe em `stg_siape__remuneracao` e `stg_siape__afastamentos` — **`stg_siape__aposentados` já confirmado (seção 2.3)**
-- Avaliar se `dim_servidor` precisa de uma regra explícita para tratar registros sigilosos (ex: excluir de contagens de indivíduos únicos, ou marcar com flag `is_sigiloso`)
+**Verificações de sigilo (encerradas em 31/12/2026):**
+- O sentinela `-11` ocorre em `stg_siape__ativos` e `stg_siape__aposentados` (seção 2.3). Em `stg_siape__remuneracao` há 0 ocorrências em 68.693.256 linhas (verificado em 31/12/2026) e em `stg_siape__afastamentos` há 0 ocorrências (seção 2.4).
+- A regra explícita para registros sigilosos foi implementada em `dim_servidor` (flag `is_sigiloso`, ver seção 3.1).
 
 ---
 
@@ -197,7 +197,7 @@ Sentinela `id_servidor_portal = '-11'` revalidado: **0 ocorrências**, achado da
 
 **Fonte (Prata):** `stg_depro__cargos`
 
-**Tipo de fato: com medida.** Diferente das fontes SIAPE, DEPRO traz contagens agregadas por órgão — não há `id_servidor_portal` em nenhuma das 3 fontes DEPRO (achado confirmado na Sprint 4.6, ver nota sobre o ADR-009 ao final desta seção).
+**Tipo de fato: com medida.** Diferente das fontes SIAPE, DEPRO traz contagens agregadas por órgão — não há `id_servidor_portal` em nenhuma das 3 fontes DEPRO (achado confirmado na Sprint 4.6, ver nota sobre o ADR-009 ao final da Seção 2.7).
 
 **Grão:** `orgao_codigo_siorg + year + month + carreira + grupo_cargo + cargo`.
 
@@ -269,7 +269,7 @@ Sentinela `id_servidor_portal = '-11'` revalidado: **0 ocorrências**, achado da
 
 ---
 
-**Nota transversal aos 3 fatos DEPRO — ausência de `id_servidor_portal` (Sprint 4.6, 06/09/2026):** confirmado via schema real do BigQuery que nenhuma das 3 fontes DEPRO (`stg_depro__alocacao`, `stg_depro__cargos`, `stg_depro__aposentadorias`) carrega `id_servidor_portal`. Isso **contradiz** a afirmação do ADR-009 ("chave universal... presente nas bases do Portal da Transparência (SIAPE) e DEPRO"). Correção formal do ADR-009 pendente, registrada como ação de fechamento desta sprint — ver Seção 4.
+**Nota transversal aos 3 fatos DEPRO — ausência de `id_servidor_portal` (Sprint 4.6, 06/09/2026):** confirmado via schema real do BigQuery que nenhuma das 3 fontes DEPRO (`stg_depro__alocacao`, `stg_depro__cargos`, `stg_depro__aposentadorias`) carrega `id_servidor_portal`. Isso **contradiz** a afirmação do ADR-009 ("chave universal... presente nas bases do Portal da Transparência (SIAPE) e DEPRO"). A correção formal foi registrada na revisão de 06/09/2026 do ADR-009 (`docs/adrs/0009-estrategia-chave-universal-record-linkage.md`).
 
 ---
 
@@ -305,7 +305,7 @@ Sentinela `id_servidor_portal = '-11'` revalidado: **0 ocorrências**, achado da
 
 **Decisão — `modalidade_turma` excluída do fato (Sprint 4.7, 03/10/2026):** `modalidade_turma` já é atributo estável de `dim_curso_enap` (Sprint 4.1). Foi incluída por engano na primeira versão do modelo e removida ao cruzar com a Seção 3.7 desta própria documentação, mesmo princípio já aplicado às demais colunas de pessoa (`sexo`, `raca`, `instituicao` etc.), que vivem em `dim_pessoa_enap` e não entram no fato.
 
-**Decisão — `situacao_matricula` recodificada em 4 categorias, não 3 (Sprint 4.7, 03/10/2026):** a regra herdada de uma versão anterior do projeto (`analytics_gov`, protótipo descontinuado) agrupava `Reprovado` dentro de `Evadido`. Revisado nesta sprint: `Reprovado` é conclusão de percurso com resultado negativo (a pessoa chegou ao fim do curso e não atingiu o critério de aprovação), fenômeno de negócio distinto de abandono antes do fim (`Desistente`/`Trancada`). Categorias finais, validadas contra a distribuição real de `sit_matricula` (população completa, 5 valores, sem resíduo fora do mapeamento):
+**Decisão — `situacao_matricula` recodificada, separando `Reprovado` de `Evadido` (Sprint 4.7, 03/10/2026):** a regra herdada de uma versão anterior do projeto (`analytics_gov`, protótipo descontinuado) agrupava `Reprovado` dentro de `Evadido`. Revisado nesta sprint: `Reprovado` é conclusão de percurso com resultado negativo (a pessoa chegou ao fim do curso e não atingiu o critério de aprovação), fenômeno de negócio distinto de abandono antes do fim (`Desistente`/`Trancada`). Categorias finais, validadas contra a distribuição real de `sit_matricula` (população completa, 5 valores, sem resíduo fora do mapeamento):
 - `Concluida` → `Concluído`
 - `Reprovado` → `Não Aprovado`
 - `Desistente`, `Trancada` → `Evadido`
@@ -337,7 +337,11 @@ Sentinela `id_servidor_portal = '-11'` revalidado: **0 ocorrências**, achado da
 
 ### 3.1 `dim_servidor`
 - Chave: `id_servidor_portal`
-- Atenção: **não é única de fato para registros com `id_servidor_portal = '-11'`**. Confirmado (07/08/2026) como fenômeno transversal a toda a base SIAPE (Ativos: 4.096.137 linhas; Aposentados: 1.746.006 linhas), sempre coincidindo com `situacao_vinculo`/`descricao_cargo = "Sigiloso"`. Qualquer fato ou dimensão construído sobre `id_servidor_portal` herda esta limitação — pendente decisão de tratamento (ex: flag `is_sigiloso`) antes da Fase 4.
+- Atributos: `hash_cpf`, `nome` (valor mais recente em `stg_siape__ativos`, por `year` e `month`) e `is_sigiloso`.
+- Construção: união (`union distinct`) dos `id_servidor_portal` de `stg_siape__ativos` e `stg_siape__aposentados`, excluído o sentinela `-11`, mais uma linha única para o grupo sigiloso.
+- Tratamento do sentinela `-11`: fenômeno transversal da base SIAPE (Ativos: 4.096.137 linhas; Aposentados: 1.746.006 linhas), sempre coincidindo com `situacao_vinculo`/`descricao_cargo = "Sigiloso"`. O grupo vira **uma única linha** com `is_sigiloso = true`, para não inflar a contagem de indivíduos; `hash_cpf` e `nome` são nulos nessa linha.
+- Nulos esperados: `nome` é nulo para servidores presentes apenas em `stg_siape__aposentados`, fonte sem coluna `nome`.
+- Testes dbt: `id_servidor_portal` com `not_null` e `unique`; `is_sigiloso` com `not_null`.
 
 ### 3.2 `dim_tempo`
 - Chave: `year` + `month`
@@ -346,13 +350,15 @@ Sentinela `id_servidor_portal = '-11'` revalidado: **0 ocorrências**, achado da
 ### 3.3 `dim_orgao_siape`
 - Chave: `cod_org_lotacao`
 - **Renomeada de `dim_orgao` (07/08/2026)** para deixar explícito que não é a mesma taxonomia de órgão usada por DEPRO — ver achado abaixo
-- Reutilizada por Fato Vínculo/Ativos e Fato Situação de Vínculo
-- *(detalhamento pendente — colunas de nome/sigla de órgão a mapear)*
+- Reutilizada por Fato Remuneração (via enriquecimento), Fato Vínculo/Ativos e Fato Situação de Vínculo
+- Atributos: `org_lotacao`, `cod_orgsup_lotacao` e `orgsup_lotacao`. O par código/nome do órgão vem da união (`union distinct`) de `stg_siape__ativos` e `stg_siape__aposentados`; o órgão superior vem do valor mais recente em `stg_siape__ativos`.
+- Testes dbt: `cod_org_lotacao` com `not_null` e `unique`; `org_lotacao` com `not_null`.
 
 ### 3.4 `dim_tipo_vinculo`
 - Chave: `cod_tipo_vinculo`
-- Reutilizada por Fato Vínculo/Ativos e Fato Situação de Vínculo
-- *(detalhamento pendente)*
+- Reutilizada por Fato Remuneração (via enriquecimento), Fato Vínculo/Ativos e Fato Situação de Vínculo
+- Atributo: `tipo_vinculo`, vindo da união (`union distinct`) de `stg_siape__ativos` e `stg_siape__aposentados`.
+- Testes dbt: `cod_tipo_vinculo` com `not_null` e `unique`; `tipo_vinculo` com `not_null`.
 
 ### 3.5 `dim_orgao_depro`
 - Chave: `orgao_codigo_siorg`
@@ -380,8 +386,6 @@ Sentinela `id_servidor_portal = '-11'` revalidado: **0 ocorrências**, achado da
 - **Janela de inscrição:** 94,2% das matrículas caem dentro dela, 5,6% antes da abertura (68,6% delas de 1 a 6 dias antes, causa não apurada) e 0,13% depois do fechamento. A janela não deve ser tratada como limite rígido da matrícula.
 - **Materialização:** `view`, como as demais dimensões (`dbt_project.yml`). O custo de leitura sobre a staging é assunto da Sprint 4.9.
 - **Testes:** 8/8 na dimensão (`not_null`/`unique` em `cod_turma`, `not_null` e `relationships` em `cod_curso`, `not_null` nas três colunas restantes, `expression_is_true` de `dt_fim_inscricao >= dt_inicio_inscricao`); 15/15 no `fct_enap_capacitacao`, incluindo `relationships` de `cod_turma` para esta dimensão.
-
-*(demais dimensões a preencher conforme novos fatos forem definidos)*
 
 ---
 
@@ -415,3 +419,4 @@ Sentinela `id_servidor_portal = '-11'` revalidado: **0 ocorrências**, achado da
 | 27/12/2026 | Correção da recodificação de `situacao_matricula` em `fct_enap_capacitacao`: `Não Concluído` passa de `Evadido` para a nova categoria `Em Andamento`, conforme o dicionário oficial da Escola Virtual de Governo; `situacao_matricula` passa a ter 5 categorias | Correção pós-Sprint 4.7 — 19.346.163 linhas (inalterado), 14/14 testes dbt aprovados; 47.418 matrículas reclassificadas |
 | 27/12/2026 | Ponte Capacitação × Mês **não construída**; pendência de 07/08/2026 encerrada com decisão documentada | Sprint 4.8 — `dt_fim` é janela individual e não data de conclusão; escala (40.635 turmas) não exige materialização; nenhum edital pede estoque mensal em ENAP; janela de inscrição identificada como atributo da turma |
 | 31/12/2026 | `dim_turma_enap` construída (40.635 turmas; `select distinct` sobre `stg_enap__capacitacao`); `cod_turma` do `fct_enap_capacitacao` passa de atributo degenerado a FK | Sprint 4.8 (nova) — `cod_turma` único e com `cod_curso`/`nome_turma`/`modalidade_turma` constantes e completos em população completa; janela de inscrição constante por turma e até então ausente da Ouro; `dt_inicio`/`dt_fim` são da matrícula |
+| 31/12/2026 | Pendências documentais encerradas: sentinela `-11` ausente em `stg_siape__remuneracao` (0 em 68.693.256 linhas) e em `stg_siape__afastamentos`; regra de tratamento de sigilo (`is_sigiloso`) já implementada em `dim_servidor`; correção do ADR-009 já registrada na revisão de 06/09/2026; seções 3.3 e 3.4 detalhadas | Revisão documental de fechamento da Sprint 4.8 |
