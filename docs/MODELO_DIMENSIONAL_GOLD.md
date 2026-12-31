@@ -2,7 +2,7 @@
 
 **Projeto:** Data Lake Analytics — Gestão de Pessoal (PNUD BRA/21/011 — MGI/SETE/SGP)
 **Sprint de origem:** 3.5 — Modelagem Dimensional Kimball
-**Status:** 8 fatos e 7 dimensões fechados (07/08/2026) — Fase 4 em andamento (7 dimensões e 4 fatos concluídos)
+**Status:** 8 fatos e 7 dimensões fechados (07/08/2026); 8ª dimensão (`dim_turma_enap`) acrescentada na Sprint 4.8 (31/12/2026) — Fase 4 em andamento (8 dimensões e 8 fatos construídos)
 
 ---
 
@@ -281,7 +281,7 @@ Sentinela `id_servidor_portal = '-11'` revalidado: **0 ocorrências**, achado da
 
 **Grão — revalidado na Fase 4 (Sprint 4.7, 03/10/2026):** a composição registrada na Sprint 3.5 (`cod_matricula + codigo_pessoa + cod_turma + dt_matricula`) foi descartada e o grão reconstruído do zero contra o schema real de `stg_enap__capacitacao` na Fase 4.
 
-**Achado — `cod_matricula` não é chave confiável (Sprint 4.7, 03/10/2026):** `cod_matricula` é um identificador tipo hash (10 caracteres hex, mesmo padrão de `cod_curso`/`codigo_pessoa`/`cod_turma`), sem nulos (0 em 19.346.163 linhas), mas **não único**: 172 grupos colididos. Investigação de exemplo real confirmou que as colisões envolvem eventos de matrícula genuinamente não relacionados pessoas, cursos e datas diferentes compartilhando o mesmo `cod_matricula`. Diagnóstico: colisão de hash truncado em base de 19M+ linhas, não duplicidade de registro. `cod_matricula` não serve como base do grão, nem sozinho nem combinado com outras colunas, foi mantido apenas como atributo degenerado, sem papel na chave.
+**Achado — `cod_matricula` não é chave confiável (Sprint 4.7, 03/10/2026):** `cod_matricula` é um identificador tipo hash (10 caracteres hex, mesmo padrão de `cod_curso`/`codigo_pessoa`/`cod_turma`), sem nulos (0 em 19.346.163 linhas), mas **não único**: 172 grupos colididos. Investigação de exemplo real confirmou que as colisões envolvem eventos de matrícula genuinamente não relacionados pessoas, cursos e datas diferentes compartilhando o mesmo `cod_matricula`. Diagnóstico: colisão de hash truncado em base de 19M+ linhas, não duplicidade de registro. `cod_matricula` não serve como base do grão, nem sozinho nem combinado com outras colunas, e não foi carregado no fato: a `sk_matricula` o substituiu, e ele não tem papel na chave nem uso analítico.
 
 **Grão real validado empiricamente (Sprint 4.7, 03/10/2026):** `codigo_pessoa + cod_curso + cod_turma + dt_matricula`. Processo de descoberta, população completa: candidato inicial `codigo_pessoa + cod_curso + dt_matricula` (sem `cod_turma`) tinha 142 grupos duplicados; investigação de exemplo real mostrou mesma pessoa, mesmo curso, mesma `dt_matricula`, mas `cod_turma` e `sit_matricula` divergentes, padrão de desistência seguida de nova matrícula em outra turma do mesmo curso. Adicionar `cod_turma` fechou o grão: **0 grupos duplicados** em população completa.
 
@@ -298,9 +298,10 @@ Sentinela `id_servidor_portal = '-11'` revalidado: **0 ocorrências**, achado da
 **Dimensões:**
 - `codigo_pessoa` → `dim_pessoa_enap`
 - `cod_curso` → `dim_curso_enap`
+- `cod_turma` → `dim_turma_enap`
 - `year` / `month` → `dim_tempo` (via `ano_mes`, ancorado em `dt_inicio`)
 
-**Atributos degenerados:** `cod_matricula`, `cod_turma`, `nome_turma`, `dt_matricula`, `dt_inicio`/`dt_fim` permanecem no fato como atributos da matrícula (janela individual do aluno). Não servem de base para tabela ponte mensal (decisão de 27/12/2026, ver "Decisão — Ponte Capacitação × Mês").
+**Atributos degenerados:** `nome_turma`, `dt_matricula`, `dt_inicio` e `dt_fim`. `cod_turma` deixou de ser degenerado na Sprint 4.8 e passou a FK para `dim_turma_enap`; `nome_turma` permanece no fato, redundante com a dimensão (retirada a decidir em sprint futura). `dt_inicio`/`dt_fim` são atributos da matrícula (janela individual do aluno, confirmado na Sprint 4.8: variam dentro de 98% das turmas) e não servem de base para tabela ponte mensal (decisão de 27/12/2026, ver "Decisão — Ponte Capacitação × Mês").
 
 **Decisão — `modalidade_turma` excluída do fato (Sprint 4.7, 03/10/2026):** `modalidade_turma` já é atributo estável de `dim_curso_enap` (Sprint 4.1). Foi incluída por engano na primeira versão do modelo e removida ao cruzar com a Seção 3.7 desta própria documentação, mesmo princípio já aplicado às demais colunas de pessoa (`sexo`, `raca`, `instituicao` etc.), que vivem em `dim_pessoa_enap` e não entram no fato.
 
@@ -310,6 +311,7 @@ Sentinela `id_servidor_portal = '-11'` revalidado: **0 ocorrências**, achado da
 - `Desistente`, `Trancada` → `Evadido`
 - `Não Concluído` → `Em Andamento`
 - qualquer outro valor → `Não Informado` (categoria de defesa, vazia na população atual)
+
 **Correção — `Não Concluído` reclassificado como `Em Andamento` (27/12/2026, durante a preparação da Sprint 4.8):** o dicionário oficial da Escola Virtual de Governo (https://emnumeros.escolavirtual.gov.br/dados-abertos/dicionario/) define `Não Concluído` como matrícula em que o aluno ainda está realizando o curso, e não como abandono. O mapeamento para `Evadido` feito na Sprint 4.7 estava incorreto. Impacto: 47.418 matrículas passam de `Evadido` para `Em Andamento`, incluindo as 23.607 do PDI NS (Turma JUN/2025), cujo prazo de 10 anos explica o `dt_fim` em 2035. Com a correção, `situacao_matricula` passa a ter 5 categorias: `Concluído`, `Não Aprovado`, `Evadido`, `Em Andamento` e `Não Informado`. Total de linhas inalterado (19.346.163); 14/14 testes dbt aprovados.
 
 **Decisão arquitetural — fato independente (mantida, Sprint 3.5):** `codigo_pessoa` é um ID proprietário da plataforma EV.G, sem relação documentada com CPF ou `id_servidor_portal`. A abordagem prevista na ADR-009 (rehash SHA-256 para compatibilizar com SIAPE) se mostrou tecnicamente inviável. ENAP é tratado como **fato independente**, sem record linkage nível-servidor com SIAPE/DEPRO, qualquer estudo de Track B/C que precise cruzar capacitação com remuneração/carreira no nível individual não pode ser resolvido via JOIN no Gold.
@@ -327,7 +329,7 @@ Sentinela `id_servidor_portal = '-11'` revalidado: **0 ocorrências**, achado da
 
 **Limitação da fonte (relevante para o Produto 1):** os dados abertos da ENAP não contêm data real de conclusão, portanto tempo até a conclusão não pode ser estudado. Registrar também, sem investigação até aqui: bloco de 110.741 linhas com duração de 13 meses e durações em dias fora do múltiplo de 10 (21, 27, 28, 29, 34).
 
-**Janela de inscrição (achado desta sprint):** `dt_inicio_inscricao` e `dt_fim_inscricao` existem na Prata e não chegam ao Ouro. Perfil em população completa: 0 nulos, 0 inversões, e **constantes por turma** (0 variações em 40.635 turmas), ou seja, são atributo da turma e não da matrícula. Posição da matrícula em relação à janela da própria turma: 94,2% dentro (18.231.484), 5,6% antes da abertura (1.089.870), 0,13% depois do fechamento (24.809). Das matrículas antes da abertura, 68,6% ocorreram de 1 a 6 dias antes, com queda brusca a partir de 7 dias; a causa não foi apurada (hipótese: pré-matrícula ou matrícula antecipada, não confirmada). Consequência: a janela não deve ser tratada como limite rígido da matrícula. Destino: ver novo item do roadmap sobre `dim_turma_enap`.
+**Janela de inscrição (achado desta sprint):** `dt_inicio_inscricao` e `dt_fim_inscricao` existiam só na Prata e passam ao Ouro pela `dim_turma_enap` (Seção 3.8). Perfil em população completa: 0 nulos, 0 inversões, e **constantes por turma** (0 variações em 40.635 turmas), ou seja, são atributo da turma e não da matrícula. Posição da matrícula em relação à janela da própria turma: 94,2% dentro (18.231.484), 5,6% antes da abertura (1.089.870), 0,13% depois do fechamento (24.809). Das matrículas antes da abertura, 68,6% ocorreram de 1 a 6 dias antes, com queda brusca a partir de 7 dias; a causa não foi apurada (hipótese: pré-matrícula ou matrícula antecipada, não confirmada). Consequência: a janela não deve ser tratada como limite rígido da matrícula. Destino: Seção 3.8.
 
 ---
 
@@ -370,6 +372,15 @@ Sentinela `id_servidor_portal = '-11'` revalidado: **0 ocorrências**, achado da
 - Chave: `cod_curso`
 - Atributos: `nome_curso`, `modalidade_turma`, `conteudista`, `tematica`
 
+### 3.8 `dim_turma_enap`
+- Chave: `cod_turma` (40.635 turmas)
+- Atributos: `cod_curso` (FK para `dim_curso_enap`), `nome_turma`, `dt_inicio_inscricao`, `dt_fim_inscricao`
+- **Grão validado em população completa (Sprint 4.8, 31/12/2026):** 0 nulos em `cod_turma`; em nenhuma turma há mais de um `cod_curso`, `nome_turma` ou `modalidade_turma`, e as três colunas não têm nulos. A janela de inscrição (`dt_inicio_inscricao`/`dt_fim_inscricao`) é constante em todas as turmas, sem nulos e sem inversões. Por isso a dimensão é construída com `select distinct` sobre `stg_enap__capacitacao`, sem escolha de valor mais recente.
+- **Fora da dimensão:** `modalidade_turma` (já em `dim_curso_enap`, Seção 3.7), `dt_inicio` e `dt_fim` (variam dentro de 40.010 e 39.927 das 40.635 turmas, respectivamente: são da matrícula).
+- **Janela de inscrição:** 94,2% das matrículas caem dentro dela, 5,6% antes da abertura (68,6% delas de 1 a 6 dias antes, causa não apurada) e 0,13% depois do fechamento. A janela não deve ser tratada como limite rígido da matrícula.
+- **Materialização:** `view`, como as demais dimensões (`dbt_project.yml`). O custo de leitura sobre a staging é assunto da Sprint 4.9.
+- **Testes:** 8/8 na dimensão (`not_null`/`unique` em `cod_turma`, `not_null` e `relationships` em `cod_curso`, `not_null` nas três colunas restantes, `expression_is_true` de `dt_fim_inscricao >= dt_inicio_inscricao`); 15/15 no `fct_enap_capacitacao`, incluindo `relationships` de `cod_turma` para esta dimensão.
+
 *(demais dimensões a preencher conforme novos fatos forem definidos)*
 
 ---
@@ -403,3 +414,4 @@ Sentinela `id_servidor_portal = '-11'` revalidado: **0 ocorrências**, achado da
 | 03/10/2026 | Fato Capacitação ENAP revalidado e fisicamente construído na Fase 4 (Sprint 4.7): grão de `cod_matricula` (Sprint 3.5) descartado, provado hash colidente, 172 grupos em 19,3M linhas; novo grão de 4 colunas (`codigo_pessoa + cod_curso + cod_turma + dt_matricula`) fecha 100% em população completa; `situacao_matricula` recodificada em 4 categorias (não 3), separando `Reprovado` de `Evadido`; `modalidade_turma` removida do fato por já existir em `dim_curso_enap` | Sprint 4.7 — `fct_enap_capacitacao` materializado, 19.346.163 linhas, 14/14 testes dbt aprovados |
 | 27/12/2026 | Correção da recodificação de `situacao_matricula` em `fct_enap_capacitacao`: `Não Concluído` passa de `Evadido` para a nova categoria `Em Andamento`, conforme o dicionário oficial da Escola Virtual de Governo; `situacao_matricula` passa a ter 5 categorias | Correção pós-Sprint 4.7 — 19.346.163 linhas (inalterado), 14/14 testes dbt aprovados; 47.418 matrículas reclassificadas |
 | 27/12/2026 | Ponte Capacitação × Mês **não construída**; pendência de 07/08/2026 encerrada com decisão documentada | Sprint 4.8 — `dt_fim` é janela individual e não data de conclusão; escala (40.635 turmas) não exige materialização; nenhum edital pede estoque mensal em ENAP; janela de inscrição identificada como atributo da turma |
+| 31/12/2026 | `dim_turma_enap` construída (40.635 turmas; `select distinct` sobre `stg_enap__capacitacao`); `cod_turma` do `fct_enap_capacitacao` passa de atributo degenerado a FK | Sprint 4.8 (nova) — `cod_turma` único e com `cod_curso`/`nome_turma`/`modalidade_turma` constantes e completos em população completa; janela de inscrição constante por turma e até então ausente da Ouro; `dt_inicio`/`dt_fim` são da matrícula |
