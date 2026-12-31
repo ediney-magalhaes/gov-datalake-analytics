@@ -51,6 +51,10 @@ models:
       - name: cod_turma
         tests:
           - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_turma_enap')
+                field: cod_turma
       - name: dt_matricula
         tests:
           - not_null
