@@ -17,6 +17,7 @@ models:
               arguments:
                 to: ref('dim_servidor')
                 field: id_servidor_portal
+          - not_null
       - name: cod_org_lotacao
         tests:
           - relationships:
