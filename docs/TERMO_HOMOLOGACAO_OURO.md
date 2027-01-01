@@ -1,49 +1,89 @@
-# Termo de Homologação Técnica — Camada Ouro (Marts Analíticos)
+# Termo de Homologação Técnica — Camada Ouro
 
-**Projeto:** Data Lake Analytics — Gestão de Pessoal (Governo Federal)  
-**Data de Homologação:** 24/02/2026  
-**Responsável Técnico:** Ediney Magalhães Junior — Analytics Engineer  
-
----
-
-## 1. Escopo da Homologação
-
-Este documento formaliza a validação técnica da Camada Ouro (Gold Layer) do Data Lake, consolidando a entrega do **Produto 4** do Edital. Esta camada é responsável por cruzar, enriquecer e traduzir os dados da Camada Prata em tabelas analíticas (*Data Marts*) prontas para o consumo estratégico em ferramentas de Business Intelligence (Power BI).
+**Projeto:** Data Lake — Plataforma de Análise de Pessoal da Administração Pública Federal  
+**Contrato:** PNUD BRA/21/011 — MGI/SETE/SGP  
+**Referência:** Edital 01/2026 — Pipeline Analítico e Base Final  
+**Data:** 31/12/2026  
+**Responsável Técnico:** Ediney Magalhães Junior  
+**Status:** Homologada
 
 ---
 
-## 2. Modelos Homologados nesta Fase
+## 1. Entrega
 
-| Tabela Prata (Origem) | Modelo dbt (Ouro) | Bloco do Edital | Status |
-|:--- |:--- |:--- |:--- |
-| `stg_siape_ativos` + `stg_siape_remuneracao` | `mart_servidores_remuneracao` | Blocos 1 e 2 | Homologado |
-| `stg_siape_ativos` + `stg_enap_capacitacao` | `mart_servidores_capacitacao` | Bloco 3 | Homologado |
+Base dimensional analítica de gestão de pessoas do governo federal, no dataset `ouro` do BigQuery:
 
----
+- 8 dimensões e 8 fatos em modelo Kimball, materializados como tabelas (ADR-018);
+- modelos dbt que constroem essa base a partir da Camada Prata;
+- 116 testes de qualidade;
+- documentação do modelo e das decisões de arquitetura.
 
-## 3. Regras de Negócio e Estratégia FinOps
+Fontes: dados abertos do SIAPE (Portal da Transparência), DEPRO (Raio-X) e ENAP (Escola Virtual Gov).
 
-Para garantir a performance e a aderência às regras de negócio do Governo, foram aplicadas as seguintes diretrizes no código SQL:
-- **Modelagem OBT (One Big Table):** Desnormalização intencional das tabelas para evitar JOINs complexos durante a leitura pelo painel de BI.
-- **Tradução Semântica (CASE WHEN):** Agrupamento de dezenas de status de matrícula inconsistentes da ENAP em apenas 5 categorias oficiais de negócio ('Concluído', 'Não Aprovado', 'Evadido', 'Em Andamento', 'Não Informado').
-- **Tratamento de Nulos (COALESCE):** Proteção de campos visuais do painel, garantindo que dimensões vazias sejam lidas como 'Não Informado'.
-- **FinOps (Otimização de Custos):** Todas as tabelas Ouro foram materializadas fisicamente como `table` no BigQuery, reduzindo drasticamente o custo de I/O (leitura de dados) a cada filtro aplicado pelos usuários no dashboard.
+## 2. Modelos homologados
 
----
+### Dimensões
 
-## 4. Contratos de Dados e Qualidade (dbt Tests)
+| Modelo | Chave |
+|:--|:--|
+| `dim_tempo` | `year`, `month` |
+| `dim_servidor` | `id_servidor_portal` |
+| `dim_orgao_siape` | `cod_org_lotacao` |
+| `dim_tipo_vinculo` | `cod_tipo_vinculo` |
+| `dim_orgao_depro` | `orgao_codigo_siorg` |
+| `dim_pessoa_enap` | `codigo_pessoa` |
+| `dim_curso_enap` | `cod_curso` |
+| `dim_turma_enap` | `cod_turma` |
 
-A blindagem da Camada Ouro foi atestada por testes rigorosos de auditoria:
-- **Unicidade Complexa:** Implementação do teste `dbt_utils.unique_combination_of_columns` para garantir que a combinação de CPF, Vínculo e Mês seja matematicamente única, prevenindo dupla contagem financeira.
-- **Governança de Domínio:** Uso de `accepted_values` para forçar o banco de dados a aceitar exclusivamente as categorias de situação de matrícula padronizadas.
-- **Integridade Relacional:** Testes de `not_null` nas chaves primárias de cruzamento (`hash_cpf`) e dimensões críticas.
+### Fatos
 
----
+| Modelo | Grão | Linhas |
+|:--|:--|--:|
+| `fct_vinculo_ativos` | 8 colunas (`sk_vinculo`) | 96.563.830 |
+| `fct_situacao_vinculo` | 7 colunas (`sk_situacao_vinculo`) | 76.314.587 |
+| `fct_remuneracao` | servidor + ano + mês | 68.693.256 |
+| `fct_enap_capacitacao` | pessoa + curso + turma + data da matrícula | 19.346.163 |
+| `fct_afastamentos` | servidor + ano + mês + datas do afastamento | 9.069.323 |
+| `fct_depro_aposentadorias` | 11 colunas | 257.547 |
+| `fct_depro_cargos` | 6 colunas | 142.404 |
+| `fct_depro_alocacao` | órgão + ano + mês | 10.937 |
 
-## 5. Conclusão Técnica
+Detalhamento em `MODELO_DIMENSIONAL_GOLD.md`.
 
-A Camada Ouro foi construída, cruzada e testada com sucesso. Os dados estão limpos, padronizados e com alta performance de leitura, atendendo a todos os critérios do Produto 4.
+## 3. Qualidade
 
-**Status Final: APROVADA PARA CONSUMO (BI / DASHBOARDS).**
+116 testes dbt executados em 31/12/2026: 115 aprovados, 1 aviso e nenhum erro.
 
-Documento gerado como evidência formal de conformidade técnica.
+Cobertura: unicidade do grão, campos obrigatórios, integridade entre fatos e dimensões, domínio de valores e coerência entre datas.
+
+Aviso: 3 matrículas da ENAP com `dt_fim` anterior a `dt_inicio`.
+
+## 4. Cobertura temporal
+
+| Fato | Período | Meses sem dados |
+|:--|:--|--:|
+| `fct_situacao_vinculo` | 2015-01 a 2025-12 | 0 |
+| `fct_vinculo_ativos` | 2015-01 a 2025-12 | 1 |
+| `fct_remuneracao` | 2015-01 a 2025-12 | 1 |
+| `fct_afastamentos` | 2015-04 a 2025-12 | 2 |
+| `fct_enap_capacitacao` | 2015-02 a 2025-12 | 5 |
+| `fct_depro_alocacao` | 2020-02 a 2026-02 | 13 |
+| `fct_depro_cargos` | 2024-02 a 2026-02 | 13 |
+| `fct_depro_aposentadorias` | 2024-02 a 2026-02 | 13 |
+
+Nas bases DEPRO, a fonte não publicou os meses de 2024-06 a 2025-06. Análises de série temporal devem considerar os meses sem dados.
+
+## 5. Orientações de uso
+
+- Para acompanhar a pessoa ao longo do tempo, use `id_servidor_portal`, não `sk_vinculo`.
+- O grupo sigiloso (`-11`) não é individualizável.
+- Em `fct_remuneracao`, órgão e tipo de vínculo ficam nulos quando há mais de um vínculo no mês.
+- `fct_situacao_vinculo` abrange 45 categorias de situação, não só aposentados.
+- A ENAP não se cruza com SIAPE e DEPRO no nível do servidor (ADR-009) e não traz data de conclusão.
+- Os dados da DEPRO são agregados por órgão, com códigos próprios, diferentes dos do SIAPE.
+- `fct_depro_alocacao` soma as linhas paralelas da fonte.
+- `fct_depro_aposentadorias` tem períodos sem cargo, grupo e plano de carreira.
+
+## 6. Conclusão
+
+A base dimensional da Camada Ouro está construída, testada e homologada, pronta para os estudos analíticos.
