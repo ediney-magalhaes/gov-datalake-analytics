@@ -12,6 +12,9 @@ models:
               - month
               - data_inicio_afastamento
               - data_fim_afastamento
+      - dbt_utils.expression_is_true:
+          arguments:
+            expression: 'data_fim_afastamento >= data_inicio_afastamento'
     columns:
       - name: id_servidor_portal
         tests:
