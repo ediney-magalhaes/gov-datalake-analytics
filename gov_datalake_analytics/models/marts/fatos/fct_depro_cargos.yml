@@ -39,3 +39,8 @@ models:
       - name: cargo
         tests:
           - not_null
+      - name: quantidade
+        tests:
+          - dbt_utils.accepted_range:
+              arguments:
+                min_value: 0
