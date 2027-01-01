@@ -25,3 +25,28 @@ models:
               arguments:
                 to: ref('dim_tempo')
                 field: ano_mes
+      - name: qtd_servidores_cedidos_apf
+        tests:
+          - dbt_utils.accepted_range:
+              arguments:
+                min_value: 0
+      - name: qtd_servidores_cedidos_outros
+        tests:
+          - dbt_utils.accepted_range:
+              arguments:
+                min_value: 0
+      - name: qtd_servidores_cedidos
+        tests:
+          - dbt_utils.accepted_range:
+              arguments:
+                min_value: 0
+      - name: qtd_servidores_quadro_pessoal
+        tests:
+          - dbt_utils.accepted_range:
+              arguments:
+                min_value: 0
+      - name: qtd_estagiarios
+        tests:
+          - dbt_utils.accepted_range:
+              arguments:
+                min_value: 0
