@@ -64,3 +64,8 @@ models:
       - name: sexo
         tests:
           - not_null
+      - name: quantidade_prevista
+        tests:
+          - dbt_utils.accepted_range:
+              arguments:
+                min_value: 0
