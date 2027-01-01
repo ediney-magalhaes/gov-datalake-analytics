@@ -19,7 +19,6 @@ final as(
         month,
         concat(cast(year as string), '-', lpad(cast(month as string), 2, '0')) as ano_mes,
         cod_turma,
-        nome_turma,
         case
             when sit_matricula = 'Concluida' then 'Concluído'
             when sit_matricula = 'Reprovado' then 'Não Aprovado'
