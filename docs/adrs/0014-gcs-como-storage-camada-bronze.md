@@ -40,3 +40,7 @@ Configuração adotada:
 
 **Ação obrigatória antes da Fase 2:**
 Configurar alerta de budget no GCP para US$ 5,00/mês para garantir que nenhum custo inesperado passe despercebido.
+
+---
+
+**Nota de 31/12/2026:** o bucket `gov-datalake-analytics-bronze` está em `us-east1` (conferido no console), e não em `us-central1` como registrado acima. A região também é elegível à cota gratuita. A Bronze Raw passa para Coldline por regra de ciclo de vida (ADR-018). O alerta de orçamento exigido está ativo.

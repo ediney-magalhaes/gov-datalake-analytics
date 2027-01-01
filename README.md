@@ -207,7 +207,6 @@ O `dbt build` reconstrói os fatos inteiros. Veja na ADR-018 o efeito disso no c
 │   └── sql/                     # DDL das External Tables
 ├── fase3_upgrade_ingestao/      # Ingestão por API (dlt), ainda não migrada para o Dagster
 ├── docs/                        # Documentação técnica e ADRs
-├── .env.example
 ├── CONTRIBUTING.md
 ├── pyproject.toml
 ├── requirements.txt
