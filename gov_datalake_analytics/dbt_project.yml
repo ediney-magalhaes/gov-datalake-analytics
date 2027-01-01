@@ -31,6 +31,6 @@ models:
     marts:
       +schema: ouro
       dimensoes:
-        +materialized: view
+        +materialized: table
       fatos:
         +materialized: table
