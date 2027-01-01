@@ -11,13 +11,13 @@ Este projeto implementa uma **Plataforma de Dados Governamental** para consolida
 
 **Arquitetura:** Medallion (Bronze → Silver → Gold), implementada em Google Cloud Platform (GCS + BigQuery), orquestrada pelo Dagster e transformada via dbt Core.
 
-**Bases de dados:** SIAPE, DEPRO, ENAP, Observatório de Pessoal, PEP, ACT Lemann, Pesquisa Vozes, Base de Currículos.
+**Bases de dados:** ingeridas: SIAPE, DEPRO e ENAP. Previstas e ainda não ingeridas: PEP (o Observatório de Pessoal é o portal desse dado), Pesquisa Vozes e Base de Currículos. ACT Lemann é insumo teórico, fora da ingestão.
 
 **Princípios norteadores:**
 - Segurança First: pseudonimização LGPD (SHA-256 + Salt) aplicada in-flight
 - Analytics as Code: todo o fluxo versionado em Git
 - Idempotência: reprocessamento sem duplicidade
-- FinOps: particionamento Hive e clustering BigQuery para controle de custos
+- FinOps: custo mínimo, com Parquet particionado (Hive) no GCS e Coldline para a Bronze Raw; particionamento e clustering no BigQuery avaliados e adiados (ADR-018)
 
 > Para detalhamento arquitetural completo, consulte `PROPOSTA_ARQUITETURA_MAPEAMENTO.md`.
 
@@ -51,7 +51,7 @@ Trilha D — Supervisão e Integração Final (Edital 03)
 | Fase 1 | A | Expansão da Camada Bronze | ✅ Concluída | Jul/2026 |
 | Fase 2 | A | Estabilização da Ingestão | ⏸️ Diferida (ADR-016) | Jul/2026 |
 | Fase 3 | A | Reconstrução da Camada Silver (dbt) | ✅ Concluída | Ago/2026 |
-| Fase 4 | A | Reconstrução da Camada Gold (Data Marts) | 🔄 Em andamento (Sprint 4.8/10 concluída) | Dez/2026 |
+| Fase 4 | A | Reconstrução da Camada Gold (Data Marts) | 🔄 Em andamento (Sprint 4.9/10 concluída) | Dez/2026 |
 | Fase 5 | A | Infraestrutura como Código e CI/CD | ⏳ Pendente | — |
 | Fase 6 | A | Observabilidade e FinOps | ⏳ Pendente | — |
 | Bloco 1 | B | Estudos: Remuneração e Trajetórias (Edital 02) | ⏳ Aguarda Gold | — |
@@ -101,6 +101,8 @@ Trilha D — Supervisão e Integração Final (Edital 03)
 **Bloqueios ativos:**
 - Nenhum bloqueio técnico ativo na Fase 1.
 
+**Nota de cobertura (31/12/2026):** as sprints 1.4 e 1.8 registram 136 partições (2015-01 a 2026-04). Os meses que de fato têm dados estão nos achados da Sprint 4.9.
+
 **Nota de escopo (18/07/2026):** Investigação confirmou que "Observatório de Pessoal" e "PEP" são a mesma fonte (o Observatório é o portal, o PEP é o dado); consolidados em um único item. "ACT Lemann" foi identificado como produto analítico pronto (resultado de Acordo de Cooperação Técnica MGI + Fundação Lemann), sem estrutura tabular ou chave de cruzamento — reclassificado como insumo do Produto 2 (Fundamentação Teórico-Conceitual, Edital 04) e removido do escopo de ingestão Bronze.
 
 ---
@@ -148,8 +150,8 @@ Entregas previstas: validação de contract drift (mudanças de schema na origem
 | 4.6 | 3 Fatos DEPRO Alocação (grão `orgao + mês`, agregação `SUM`, achado de 7,97% de duplicidade de fonte), Cargos (grão de 6 colunas, exceção FUNAI/PECFUNAI), Aposentadorias Previstas (grão de 11 colunas, dois núcleos de classificação incompleta), nenhuma das 3 fontes possui `id_servidor_portal` (contradiz ADR-009, corrigido na revisão de 06/09/2026) | ✅ Concluído (06/09/2026) |
 | 4.7 | Fato Capacitação ENAP (chave surrogate `sk_matricula`, 4 colunas: `codigo_pessoa + cod_curso + cod_turma + dt_matricula`; medida `carga_horaria`; 19.346.163 linhas) | ✅ Concluído (03/10/2026) |
 | 4.8 | `dim_turma_enap` (1 linha por `cod_turma`, 40.635 turmas; `cod_curso`, `nome_turma`, `dt_inicio_inscricao`, `dt_fim_inscricao`; `select distinct` sobre `stg_enap__capacitacao`, 8/8 testes dbt) e `relationships` de `cod_turma` no `fct_enap_capacitacao` (15/15 testes dbt). Substitui a Ponte Capacitação × Mês, não construída em 27/12/2026 (`dt_fim` é janela individual do aluno, não data de conclusão; nenhum edital pede estoque mensal em ENAP; ver `MODELO_DIMENSIONAL_GOLD.md`, Seção 2.8) | ✅ Concluído (31/12/2026) |
-| 4.9 | Decisão FinOps (External Tables vs. tabelas nativas) e configuração de particionamento/clustering nos 8 marts | ⏳ Pendente |
-| 4.10 | Testes dbt nos marts da Gold e emissão do Termo de Homologação Ouro | ⏳ Pendente |
+| 4.9 | FinOps da Camada Ouro (ADR-018): fatos seguem como `table`, dimensões passam de `view` para `table`, sem particionamento ou clustering por ora; DDL das External Tables versionado; código legado removido | ✅ Concluído (31/12/2026) |
+| 4.10 | Testes dbt nos marts da Gold, investigação dos meses sem dados e emissão do Termo de Homologação Ouro | ⏳ Pendente |
 
 **Dependência:** Fase 3 concluída (✅, 07/08/2026).
 
@@ -163,6 +165,23 @@ Entregas previstas: validação de contract drift (mudanças de schema na origem
 **Achados da Sprint 4.6, relevantes para as próximas sprints:** primeira sprint da Fase 4 a sair do padrão "grão individual por servidor" (id_servidor_portal + tempo) que dominou 4.2-4.5 — os 3 fatos DEPRO são inerentemente pré-agregados por órgão, confirmado via schema real (nenhuma das 3 fontes possui `id_servidor_portal`, contradizendo o ADR-009, corrigido na revisão de 06/09/2026). Grãos variam fortemente entre as 3 fontes de uma mesma origem (SEGES/Raio-X): Alocação fecha em 2 colunas com agregação SUM obrigatória (7,97% da população em duplicidade de fonte sem coluna discriminante, causa raiz não determinável); Cargos fecha em 6 colunas sem duplicidade nenhuma; Aposentadorias fecha em 11 colunas, também sem duplicidade, mas carrega duas dimensões temporais distintas (`year`/`month` de apuração vs. `ano_aposentadoria` de projeção) — nenhuma DEPRO herdou a composição de outra, mesmo princípio já visto entre Ativos e Aposentados na Sprint 4.4. Vocabulário de `grupo_cargo`/`cargo` testado entre Cargos e Aposentadorias mostrou 100% de divergência (0 sobreposição), decidindo por dimensões degeneradas em vez de uma `dim_cargo_depro` compartilhada — mesma lógica de incompatibilidade já registrada para órgão (SIAPE vs. DEPRO, Sprint 3.5). Dois núcleos de nulos não explicáveis por nenhuma coluna disponível na Prata foram isolados por padrão temporal (jul/2025-fev/2026, fev-mai/2024) e tratados via exclusão pontual no teste (`where`), preservando a linha em vez de descartar dado real. **Implicação para a Sprint 4.7 (Capacitação ENAP):** ao decidir as FKs e possíveis dimensões degeneradas de ENAP, testar explicitamente a sobreposição de vocabulário com outras fontes antes de presumir dimensão compartilhada — não repetir a suposição que só foi corrigida aqui por teste empírico direto. `fct_depro_alocacao` (10.937 linhas, 5/5 testes), `fct_depro_cargos` (142.404 linhas, 8/8 testes) e `fct_depro_aposentadorias` (257.547 linhas, 13/13 testes) materializados.
 **Achados da Sprint 4.7, relevantes para as próximas sprints:** identificadores tipo hash truncado (10 caracteres hex) não garantem unicidade global em bases de dezenas de milhões de linhas, `cod_matricula` colidiu em 172 grupos por paradoxo do aniversário, mesmo sendo 100% não nulo; qualquer fonte futura com identificador desse formato deve ser tratada com a mesma suspeita, nunca presumida única sem teste empírico. Confirmado também um princípio de revisão cruzada: `modalidade_turma` foi incluída por engano na primeira versão do fato e só foi pega ao cruzar o modelo com a documentação já existente de `dim_curso_enap` (Seção 3.7), reforça que toda lista de colunas de um fato novo deve ser conferida contra as dimensões já documentadas, não só contra a staging de origem. Para a Sprint 4.8: a Ponte Capacitação × Mês foi descartada em 27/12/2026 e substituída por `dim_turma_enap`. `dt_inicio`/`dt_fim` permanecem no `fct_enap_capacitacao` como atributos da matrícula (janela individual do aluno, não data de conclusão), e `sk_matricula` (não `cod_matricula`) continua sendo a chave correta do fato.
 **Achados da Sprint 4.8, relevantes para as próximas sprints:** `dt_fim` da ENAP não é data de conclusão: o dicionário da EV.G não traz conclusão, certificação, prazo, progresso nem nota, e a distribuição indica a janela individual do aluno. Consequência: tempo até a conclusão não pode ser estudado com os dados abertos (limitação a registrar no Produto 1), e a Ponte Capacitação × Mês foi descartada. `dt_inicio`/`dt_fim` variam dentro de 98% das turmas (são da matrícula); a janela de inscrição é constante nas 40.635 turmas e passou ao Ouro pela `dim_turma_enap`. 5,6% das matrículas ocorrem antes da abertura da inscrição (causa não apurada). As dimensões são `view` por configuração do `dbt_project.yml` (os fatos são `table`), então a `dim_turma_enap` recalcula o `select distinct` sobre a staging a cada leitura: avaliar na Sprint 4.9. Observações sem investigação: bloco de 110.741 linhas com duração de 13 meses, durações em dias fora do múltiplo de 10 e 3 linhas com `dt_fim < dt_inicio` (pessoa 72439416ca).
+
+**Achados da Sprint 4.9, relevantes para as próximas sprints:** dezembro/2026 teve cobrança de R$ 4,65, toda de armazenamento (consultas dentro da cota gratuita). As 8 dimensões passaram a `table` (55/55 testes, 0,51 GiB); os fatos somavam 56,13 GiB antes da remoção de `nome_turma` do `fct_enap_capacitacao` (o nome da turma fica só na `dim_turma_enap`). Particionamento e clustering ficam para quando houver consultas dos estudos ou painel (clustering) e ingestão mensal automatizada (carga incremental e particionamento), ver ADR-018. O DDL das 8 External Tables está em `scripts/sql/external_tables_bronze.sql`. O protótipo `analytics_gov/` e a pasta `legado_pandas/` foram removidos; `fase3_upgrade_ingestao/` foi mantida, porque tem o único código de ingestão por API (dlt) e a configuração dos microdados da Pesquisa Vozes, ainda não migrados para o Dagster.
+
+**Cobertura temporal da Ouro, medida em 31/12/2026:**
+
+| Fato | Primeiro mês | Último mês | Meses com dados | Meses sem dados no intervalo |
+|:-----|:------------:|:----------:|:---------------:|:----------------------------:|
+| `fct_situacao_vinculo` | 2015-01 | 2025-12 | 132 | 0 |
+| `fct_vinculo_ativos` | 2015-01 | 2025-12 | 131 | 1 |
+| `fct_remuneracao` | 2015-01 | 2025-12 | 131 | 1 |
+| `fct_afastamentos` | 2015-04 | 2025-12 | 127 | 2 |
+| `fct_enap_capacitacao` | 2015-02 | 2025-12 | 126 | 5 |
+| `fct_depro_alocacao` | 2020-02 | 2026-02 | 60 | 13 |
+| `fct_depro_cargos` | 2024-02 | 2026-02 | 12 | 13 |
+| `fct_depro_aposentadorias` | 2024-02 | 2026-02 | 12 | 13 |
+
+A causa dos meses sem dados (fonte ou ingestão) ainda não foi investigada: entra na Sprint 4.10, antes do Termo de Homologação Ouro. Os estudos de série temporal não podem presumir séries contínuas.
 
 ---
 
@@ -230,11 +249,9 @@ Papel: supervisão técnica da integração dos resultados analíticos das Trilh
  
 Ações imediatas desbloqueadas hoje (31/12/2026):
 
-1. **Sprint 4.9**, decisão FinOps: External Tables vs. tabelas nativas e configuração de particionamento/clustering nos marts. Avaliar também o custo de leitura das dimensões, que são `view` (por exemplo, `dim_turma_enap` recalcula o `select distinct` sobre a staging a cada leitura).
-2. **Sprint 4.10**, testes dbt nos marts da Gold e emissão do Termo de Homologação Ouro.
-3. **Sprint 1.9**, asset PEP via Base dos Dados (não bloqueante, pode correr em paralelo à Fase 4).
-4. **Sessão de Documentação Reversa (Produto 1)**, permanece planejada para o final da Camada Gold (Fase 4), conforme Seção 5. Deve incluir a limitação registrada para a ENAP: os dados abertos não trazem data real de conclusão.
- 
+1. **Sprint 4.10**, testes dbt nos marts da Gold, investigação dos meses sem dados em 7 dos 8 fatos e emissão do Termo de Homologação Ouro (com a cobertura temporal declarada).
+2. **Sprint 1.9**, asset PEP via Base dos Dados (não bloqueante, pode correr em paralelo à Fase 4).
+3. **Sessão de Documentação Reversa (Produto 1)**, permanece planejada para o final da Camada Gold (Fase 4), conforme Seção 5. Deve incluir a limitação registrada para a ENAP: os dados abertos não trazem data real de conclusão.
 
 ---
 
@@ -243,7 +260,9 @@ Ações imediatas desbloqueadas hoje (31/12/2026):
 | Pendência | Contexto |
 |:----------|:---------|
 | Produto 1 — Edital 01 | Relatório de diagnóstico das bases não foi formalmente finalizado. Sessão de Documentação Reversa planejada ao final da Camada Gold (Fase 4). |
-| Disponibilidade ACT Lemann | Acesso à base não confirmado. |
+| Material ACT Lemann | Fora da ingestão desde 18/07/2026: é insumo teórico do Produto 2 (Edital 04). Acesso ao material não confirmado. |
+| Microdados da Pesquisa Vozes | A ADR-006 registra que não há microdados em formato estruturado, mas `fase3_upgrade_ingestao/` traz uma configuração comentada que aponta para um ZIP de microdados em CSV. Verificar o endereço antes da ingestão. |
+| Base de Currículos | Prevista nas fontes do projeto, ainda sem ingestão. |
 | Record Linkage ENAP | Confirmado em 02/08/2026 (ADR-009): `codigo_pessoa` é ID proprietário da EV.G, sem relação com CPF. ENAP não participa do JOIN nível-servidor com SIAPE/DEPRO. Estudos de capacitação (Trilhas B/C) ficam limitados a análises agregadas, salvo decisão futura por linkage probabilístico com validação de precisão. |
 | Tabela de-para SIAPE↔SIORG | Confirmado em 07/08/2026 (Sprint 3.5): `cod_org_lotacao` (SIAPE) e `orgao_codigo_siorg` (DEPRO) são taxonomias de órgão incompatíveis, sem tabela de-para nas fontes atuais. Não bloqueia os estudos mapeados nos 4 editais atualmente, mas reaparece se o Estudo 2 (Trilha B) evoluir para cruzamento de custo por órgão entre SIAPE e projeções DEPRO. |
 
@@ -259,7 +278,7 @@ Ações imediatas desbloqueadas hoje (31/12/2026):
 | **Estouro de Memória (OOM)** | Alto | Motor vetorizado Polars, processamento colunar in-memory sem carregar o arquivo inteiro na RAM. |
 | **Instabilidade de APIs e Firewalls (Timeouts, Erros 5xx)** | Alto | Blocos `try...except` e Graceful Degradation no motor de ingestão próprio. |
 | **Duplicidade de registros** | Médio | Chave composta/surrogate por fonte (ver ADR-017 e `MODELO_DIMENSIONAL_GOLD.md`), `dbt tests`, e correções pontuais (`DISTINCT` em Afastamentos, `SUM` em Alocação DEPRO). |
-| **Custo excessivo de processamento** | Alto | `Hive Partitioning` no Data Lake e `Clustering` no BigQuery (FinOps). |
+| **Custo excessivo de processamento** | Alto | `Hive Partitioning` no Data Lake e dimensões materializadas como `table`, sem recálculo a cada leitura. Particionamento e clustering no BigQuery adiados, com gatilhos de revisão (ADR-018). |
 | **Mudança de schema na origem (Contract Drift)** | Médio | Detecção planejada para Fase 2, validação de colunas a cada ingestão. |
 | **Separador/encoding incorreto na origem (DEPRO)** | Alto | Descoberto em 02/08/2026 durante construção da Silver: os 3 CSVs do DEPRO usam `,` e `utf-8`, não `;`/`latin1` como documentado originalmente. Corrigido no código de ingestão (`depro.py`) e partições históricas reprocessadas via backfill Dagster. Risco geral para o projeto: parâmetros de ingestão documentados devem ser tratados como hipótese até validados contra o cabeçalho real do arquivo de origem, não como fato assumido. |
 | **Inferência de tipo inconsistente entre partições (ENAP)** | Alto | Descoberto em 07/08/2026: `pl.scan_csv()` sem `schema_overrides` gerou schemas Parquet divergentes entre as 132 partições de `enap_capacitacao` (`idade`/`carga_horaria` como `INT64` em algumas, `STRING` em outras). Corrigido via reescrita pontual das partições e External Table recriada sem `autodetect`. Risco geral: qualquer ingestão futura via `pl.scan_csv()`/`pl.read_csv()` deve declarar `schema_overrides` explícito para colunas numéricas, para não repetir o problema. |
