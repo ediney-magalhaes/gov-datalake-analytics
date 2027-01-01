@@ -12,7 +12,7 @@ Este projeto implementa uma **Plataforma de Dados Governamental** para consolida
 
 O pipeline ingere dados públicos do SIAPE, do DEPRO e da ENAP, aplica pseudonimização LGPD in-flight, grava Parquet particionado no Google Cloud Storage e modela tudo no BigQuery com dbt, na arquitetura Medallion (Bronze → Prata → Ouro).
 
-**Camada Ouro hoje:** modelo dimensional Kimball com 8 dimensões e 8 fatos, cerca de 270 milhões de linhas nos fatos, cobrindo de 2015 a fevereiro de 2026.
+**Camada Ouro concluída:** modelo dimensional Kimball com 8 dimensões e 8 fatos, cerca de 270 milhões de linhas nos fatos, cobrindo de 2015 a fevereiro de 2026.
 
 A plataforma de dados não é o produto final — é a fundação que viabiliza os estudos analíticos e estatísticos exigidos pelos editais. Os dados tratados e modelados subsidiam diagnósticos, modelagem preditiva e recomendações estratégicas para a gestão de pessoas no Serviço Público Federal.
 

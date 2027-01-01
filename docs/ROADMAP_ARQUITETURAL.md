@@ -51,12 +51,12 @@ Trilha D — Supervisão e Integração Final (Edital 03)
 | Fase 1 | A | Expansão da Camada Bronze | ✅ Concluída | Jul/2026 |
 | Fase 2 | A | Estabilização da Ingestão | ⏸️ Diferida (ADR-016) | Jul/2026 |
 | Fase 3 | A | Reconstrução da Camada Silver (dbt) | ✅ Concluída | Ago/2026 |
-| Fase 4 | A | Reconstrução da Camada Gold (Data Marts) | 🔄 Em andamento (Sprint 4.9/10 concluída) | Dez/2026 |
-| Fase 5 | A | Infraestrutura como Código e CI/CD | ⏳ Pendente | — |
-| Fase 6 | A | Observabilidade e FinOps | ⏳ Pendente | — |
-| Bloco 1 | B | Estudos: Remuneração e Trajetórias (Edital 02) | ⏳ Aguarda Gold | — |
-| Bloco 2 | C | Estudos: Competências e Diversidade (Edital 04) | ⏳ Aguarda Gold | — |
+| Fase 4 | A | Reconstrução da Camada Gold (Data Marts) | ✅ Concluída | Dez/2026 |
+| Bloco 1 | B | Estudos: Remuneração e Trajetórias (Edital 02) | ⏳ Próximo passo | — |
+| Bloco 2 | C | Estudos: Competências e Diversidade (Edital 04) | ⏳ Próximo passo | — |
 | Bloco 3 | D | Supervisão e Integração Final (Edital 03) | ⏳ Aguarda B e C | — |
+| Fase 5 | A | Infraestrutura como Código e CI/CD | ⏳ Após os estudos | — |
+| Fase 6 | A | Observabilidade e FinOps | ⏳ Após os estudos | — |
 
 ---
 
@@ -137,7 +137,7 @@ Entregas previstas: validação de contract drift (mudanças de schema na origem
 
 ---
 
-##### 🔄 Fase 4 — Reconstrução da Camada Gold (Data Marts)
+##### ✅ Fase 4 — Reconstrução da Camada Gold (Data Marts)
 **Objetivo:** Modelos analíticos definitivos para consumo nos estudos e no Power BI, construídos a partir das decisões formalizadas em `docs/MODELO_DIMENSIONAL_GOLD.md`.
  
 | Sprint | Entrega | Status |
@@ -151,7 +151,7 @@ Entregas previstas: validação de contract drift (mudanças de schema na origem
 | 4.7 | Fato Capacitação ENAP (chave surrogate `sk_matricula`, 4 colunas: `codigo_pessoa + cod_curso + cod_turma + dt_matricula`; medida `carga_horaria`; 19.346.163 linhas) | ✅ Concluído (03/10/2026) |
 | 4.8 | `dim_turma_enap` (1 linha por `cod_turma`, 40.635 turmas; `cod_curso`, `nome_turma`, `dt_inicio_inscricao`, `dt_fim_inscricao`; `select distinct` sobre `stg_enap__capacitacao`, 8/8 testes dbt) e `relationships` de `cod_turma` no `fct_enap_capacitacao` (15/15 testes dbt). Substitui a Ponte Capacitação × Mês, não construída em 27/12/2026 (`dt_fim` é janela individual do aluno, não data de conclusão; nenhum edital pede estoque mensal em ENAP; ver `MODELO_DIMENSIONAL_GOLD.md`, Seção 2.8) | ✅ Concluído (31/12/2026) |
 | 4.9 | FinOps da Camada Ouro (ADR-018): fatos seguem como `table`, dimensões passam de `view` para `table`, sem particionamento ou clustering por ora; DDL das External Tables versionado; código legado removido | ✅ Concluído (31/12/2026) |
-| 4.10 | Testes dbt nos marts da Gold, investigação dos meses sem dados e emissão do Termo de Homologação Ouro | ⏳ Pendente |
+| 4.10 | Testes dbt nos marts da Gold e emissão do Termo de Homologação Ouro | ✅ Concluído (31/12/2026) |
 
 **Dependência:** Fase 3 concluída (✅, 07/08/2026).
 
@@ -181,7 +181,7 @@ Entregas previstas: validação de contract drift (mudanças de schema na origem
 | `fct_depro_cargos` | 2024-02 | 2026-02 | 12 | 13 |
 | `fct_depro_aposentadorias` | 2024-02 | 2026-02 | 12 | 13 |
 
-A causa dos meses sem dados (fonte ou ingestão) ainda não foi investigada: entra na Sprint 4.10, antes do Termo de Homologação Ouro. Os estudos de série temporal não podem presumir séries contínuas.
+Os estudos de série temporal não podem presumir séries contínuas.
 
 ---
 
@@ -249,9 +249,9 @@ Papel: supervisão técnica da integração dos resultados analíticos das Trilh
  
 Ações imediatas desbloqueadas hoje (31/12/2026):
 
-1. **Sprint 4.10**, testes dbt nos marts da Gold, investigação dos meses sem dados em 7 dos 8 fatos e emissão do Termo de Homologação Ouro (com a cobertura temporal declarada).
-2. **Sprint 1.9**, asset PEP via Base dos Dados (não bloqueante, pode correr em paralelo à Fase 4).
-3. **Sessão de Documentação Reversa (Produto 1)**, permanece planejada para o final da Camada Gold (Fase 4), conforme Seção 5. Deve incluir a limitação registrada para a ENAP: os dados abertos não trazem data real de conclusão.
+1. **Estudos analíticos** (Trilhas B e C), com as vistas analíticas criadas conforme cada estudo precisar.
+2. **Sprint 1.9**, asset PEP via Base dos Dados (não bloqueante, pode correr em paralelo).
+3. **Relatório Detalhado com descrição das bases e plano de trabalho** (Documentação Reversa), a fazer depois. Deve incluir a limitação da ENAP: os dados abertos não trazem data real de conclusão.
 
 ---
 
