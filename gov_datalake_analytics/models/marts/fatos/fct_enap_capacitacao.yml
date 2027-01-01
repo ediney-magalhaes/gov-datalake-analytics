@@ -11,6 +11,11 @@ models:
               - cod_curso
               - cod_turma
               - dt_matricula
+      - dbt_utils.expression_is_true:
+          arguments:
+            expression: 'dt_fim >= dt_inicio'
+          config:
+            severity: warn
     columns:
       - name: sk_matricula
         tests:
